@@ -1,0 +1,14 @@
+{
+  "currency": "INR crore (made-up example)",
+  "base_revenue": 1000,
+  "revenue_growth": [0.12, 0.11, 0.10, 0.08, 0.06],
+  "ebit_margin": [0.15, 0.155, 0.16, 0.16, 0.16],
+  "tax_rate": 0.25,
+  "da_pct": 0.04,
+  "capex_pct": 0.05,
+  "nwc_pct": 0.10,
+  "wacc": 0.12,
+  "terminal_growth": 0.05,
+  "net_debt": 200,
+  "shares": 10
+}

@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.claude/settings.local.json
+
+# Working data and model outputs stay local
+/data/
+/output/

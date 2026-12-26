@@ -1,0 +1,8 @@
+{
+  "name": "asset-modeling",
+  "version": "0.1.0",
+  "description": "Value a company with a DCF and measure the risk and return of an asset from its price history",
+  "author": {
+    "name": "AERODAB GLOBAL VENTURES LLP"
+  }
+}

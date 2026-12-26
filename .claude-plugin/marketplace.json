@@ -1,0 +1,15 @@
+{
+  "name": "fin-analysis",
+  "description": "Claude plugins for financial analysis and modeling of financial assets",
+  "owner": {
+    "name": "AERODAB GLOBAL VENTURES LLP"
+  },
+  "plugins": [
+    {
+      "name": "asset-modeling",
+      "source": "./plugins/asset-modeling",
+      "description": "Value a company with a DCF and measure the risk and return of an asset from its price history",
+      "category": "finance"
+    }
+  ]
+}
