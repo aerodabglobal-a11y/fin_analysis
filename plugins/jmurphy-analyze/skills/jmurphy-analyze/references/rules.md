@@ -58,5 +58,16 @@ Pages are those printed in John J. Murphy, *Technical Analysis of the Financial 
 - Put a protective stop at a valid chart level, beyond support or resistance (396-397, 401-403).
 - Several tools at one price are stronger than one alone (401-403).
 
+
+## Leaving a trade
+| Topic | Rule | Pages |
+|---|---|---|
+| No tops | Trend-following rules do not catch the top; they leave after it | 217 |
+| Weekly low | A position opened on a four-week breakout can be closed on a one or two-week low. After a sharp rise, the one-week low is the closer stop | 217-218 |
+| Tight trendline | Its break is one of the most useful early exit signals | 401 |
+| Parabolic | A trailing stop that speeds up as the trend runs; poor in sideways markets | 381-383 |
+| Two parts | Hold one part for the long run with a loose stop, and trade the other with a tight one. Near resistance and overbought, take some profit or tighten the stop, and come back in if the trend resumes | 398-399 |
+| Bounces | In a downtrend, a bounce of 40-60% is where selling often returns. In an uptrend, a dip of 40-60% is where buying often returns | 402 |
+
 ## Not covered by the scripts
 Point and figure (265-296), Elliott waves (319-342), time cycles (343-376), open interest, options and the trader reports (169-179), sentiment (257-263), intermarket links and relative strength (413-431), market breadth (433-452), speedlines, Gann and fan lines (74-76, 87-91), saucers and spikes (125-128). Do not present a view on these as a result of the study. If the user asks for one, explain the book's idea and say what data it would need.

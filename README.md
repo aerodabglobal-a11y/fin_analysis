@@ -33,6 +33,8 @@ Claude also picks these up from ordinary requests, such as "build a DCF for this
 | Mid | 6-8 months | weekly |
 | Long | 12-18 months | monthly |
 
+It also gives an exit plan for someone who already holds the share: which of the book's exit rules are on, tight, medium and loose stop levels, and where a bounce often ends. Ask for a past date, such as `/jmurphy-analyze reliance on 7 October 2026`, to see the chart as it stood then.
+
 Add your own durations after the name, such as `/jmurphy-analyze gold short=3w` or `/jmurphy-analyze gold 3m`.
 
 Prices come from Yahoo Finance's public chart service, which is unofficial and meant for personal use, or from your own CSV. In Claude's cloud sessions, allow `query1.finance.yahoo.com` under Settings > Capabilities on claude.ai. Pattern finding is mechanical: it also finds patterns in random prices, so treat a pattern as a question to check, not an answer.

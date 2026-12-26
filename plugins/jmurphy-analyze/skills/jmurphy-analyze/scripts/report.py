@@ -124,8 +124,23 @@ def pages(p):
     return f'<span class="pg">p. {escape(p)}</span>'
 
 
-def page(results, notes, meta):
-    from analyze import BARS, FILTER, band, pattern_line, readings
+def exits(plan):
+    from analyze import exit_lines
+    s, price = plan["facts"]["series"], plan["facts"]["price"]
+    b = ["<h2>Exit plan</h2><p class='mute'>For someone who already holds it. From daily bars.</p>"]
+    b += [f"<p>{escape(q)}</p>" for q in exit_lines(plan)]
+    b.append("<h3>Stop levels</h3><div class='wide'><table><tr><th>Stop</th><th>Level</th><th>From here</th><th>Set by</th><th></th></tr>")
+    b += [f"<tr><td>{name.capitalize()}</td><td>{num(level)}</td><td>{level / price - 1:.0%}</td><td>{escape(why.capitalize())}</td><td>{pages(pg)}</td></tr>"
+          for name, why, level, pg in plan["stops"]]
+    b.append("</table></div><p class='mute'>The book splits a holding: a tight stop on one part, a loose one on the rest (p. 398-399). A tight stop gives more false alarms.</p>"
+             "<h3>Exit rules</h3><div class='wide'><table><tr><th>Rule</th><th>Now</th><th>Signals in the period studied</th><th></th></tr>")
+    b += [f"<tr><td>{escape(name)}</td><td class='{'flat' if i is None else 'down'}'>{'No signal' if i is None else f'Exit since {s.dates[i]:%d %b %Y}, at {num(s.c[i])}'}</td>"
+          f"<td>{times}</td><td>{pages(pg)}</td></tr>" for name, pg, i, times in plan["signals"]]
+    return "".join(b) + "</table></div>"
+
+
+def page(results, notes, meta, plan=None):
+    from analyze import BARS, FILTER, band, holder_note, pattern_line, readings, stretch_note
     e, name = escape, meta.get("name") or meta.get("symbol") or "Price file"
     last = results[0]["facts"]
     b = [f"<main><h1>{e(name)}</h1><p class='mute'>{e(meta.get('symbol', ''))} · {num(last['price'])} {e(meta.get('currency', ''))} "
@@ -133,14 +148,18 @@ def page(results, notes, meta):
          "<i>Technical Analysis of the Financial Markets</i>. Page numbers refer to that book.</p>",
          "<div class='wide'><table><tr><th>Horizon</th><th>Reading</th><th>Trend</th><th>Next area above</th><th>Next area below</th></tr>"]
     for x in results:
-        b.append(f"<tr><td>{e(x['name'].capitalize())}<br><span class='mute'>{e(x['label'])}</span></td><td><b class='{tone(x['verdict'])}'>{x['verdict']}</b></td>"
+        b.append(f"<tr><td>{e(x['name'].capitalize())}<br><span class='mute'>{e(x['label'])}</span></td><td><b class='{tone(x['verdict'])}'>{x['verdict']}</b>{'<br>stretched' if x['facts']['stretched'] else ''}</td>"
                  f"<td>{x['facts']['trend']['direction']}</td><td>{band(x['above'][0]) if x['above'] else 'none in view'}</td>"
                  f"<td>{band(x['below'][0]) if x['below'] else 'none in view'}</td></tr>")
     b.append("</table></div>")
+    if plan:
+        b.append(f"<p>{e(holder_note(results, plan))}</p>")
     for x in results:
         f, s = x["facts"], x["facts"]["series"]
         b.append(f"<h2>{e(x['name'].capitalize())}: next {e(x['label'])}</h2><p class='mute'>To {x['until'][1]:%d %B %Y}. {BARS[x['interval']].capitalize()} bars. "
                  f"Reading: <b class='{tone(x['verdict'])}'>{x['verdict']}</b>.{' The last bar is unfinished.' if s.partial else ''}</p>")
+        if f["stretched"]:
+            b.append(f"<p><b>Warning:</b> {e(stretch_note(f))} (p. 244-246, 399).</p>")
         b.append(f"<div class='wide'>{chart(x)}</div><p class='key'><span><i style='background:var(--down)'></i>Resistance</span><span><i style='background:var(--up)'></i>Support</span>"
                  "<span><i style='background:var(--blue)'></i>Trendline (dashed once broken)</span>"
                  + (f"<span><i style='background:var(--amber)'></i>{'50-day' if x['interval'] == '1d' else '40-week'} average</span>" if x["interval"] != "1mo" else "")
@@ -159,6 +178,8 @@ def page(results, notes, meta):
                      f"<td>{('Below ' if way == 'up' else 'Above ') + num(y['wrong']) if y['wrong'] else 'No level in view'}</td><td>{'%.1f to 1, to %s' % (y['ratio'], num(y['goal'])) if y['ratio'] is not None else '–'}</td></tr>")
         b.append(f"</table></div><p class='mute'>Confirmation adds the book's {FILTER[x['interval']]:.0%} filter (p. 71). It asks for a reward of at least 3 to 1 (p. 397).</p><h3>Other readings</h3><ul>")
         b += [f"<li>{e(r)}</li>" for r in readings(f)] + ["</ul>"]
+    if plan:
+        b.append(exits(plan))
     if notes:
         b.append("<h3>About the data</h3><ul>" + "".join(f"<li>{e(n)}</li>" for n in notes) + "</ul>")
     b.append("<p class='mute'>This describes what the chart shows under the book's rules. Patterns fail and targets are missed. The readings combine evidence with weights chosen for this tool, "

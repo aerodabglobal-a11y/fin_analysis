@@ -17,4 +17,6 @@ const F=(a,i,n)=>{a=a.slice(-n);const u=Math.max(1,10**(Math.floor(Math.log10(Ma
 3. Save the returned text to `prices.csv` exactly as it came, with real line breaks, every row and all three `#` lines. If the session saved the tool result to a file, copy it from there instead of retyping it.
 4. Check it before use: the script reports the first and last date of each horizon. Compare the last date and last price with the page. If any row was dropped or altered, fetch again rather than repairing it by hand.
 
+To replay a past date with `--as-of`, raise the 210 so that the daily rows start at least ten months before that date.
+
 This path holds fewer bars than the direct one: about ten months of daily, two years of weekly and nine years of monthly prices. Say so if a finding depends on older history.

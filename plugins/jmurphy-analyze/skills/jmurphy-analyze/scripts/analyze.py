@@ -11,8 +11,8 @@ import sys
 from datetime import date, timedelta
 
 import report
-from prices import parse
-from study import FILTER, RECENT, last_cross, sma, study
+from prices import as_of, parse
+from study import FILTER, RECENT, VOLUME_BARS, exit_signals, last_cross, sma, stops, study
 
 DEFAULT = "short=6-8w,mid=6-8m,long=12-18m"
 WEEKS = {"d": 1 / 5, "w": 1, "m": 52 / 12, "y": 52}
@@ -60,10 +60,14 @@ def evidence(f, weekly):
         else:
             add(sign, 2 if x["touches"] >= 3 else 1,
                 f"{name} trendline holds ({kind}, {x['touches']} touches), now at {num(x['now'])}", "65-69")
+    counted = []
     for p in f["patterns"]:
         sign = -1 if p["down"] else 1
         name = p["name"].capitalize()
-        if p["state"] == "completed":
+        if p["state"] == "completed" and any(way == sign and abs(p["signal"] - i) <= 2 for way, i in counted):
+            add(0, 1, f"{name} completed on {day[p['signal']]}: the same break as the pattern above, so not counted again", p["page"])
+        elif p["state"] == "completed":
+            counted.append((sign, p["signal"]))
             unsure = " on the unfinished bar, so provisional" if p.get("provisional") else ""
             # The book doubts upside breaks without volume (p. 102) and triangles that run too long (p. 133).
             weak = (p.get("volume") is False and not p["down"]) or p.get("progress", 0) > 0.75
@@ -97,7 +101,7 @@ def evidence(f, weekly):
     if f["up_volume"] and f["down_volume"]:
         ratio = f["up_volume"] / f["down_volume"]
         way = 1 if ratio > 1.1 else -1 if ratio < 1 / 1.1 else 0
-        add(way, 1, f"Average volume on rising bars is {ratio:.2f} times that on falling bars (last 20)", "162-165")
+        add(way, 1, f"Typical volume on rising bars is {ratio:.2f} times that on falling bars (last {VOLUME_BARS[size]})", "162-165")
     for x in f["divergence"]:
         add(-1 if x["top"] else 1, 1, f"{'Bearish' if x['top'] else 'Bullish'} RSI divergence, {day[x['a']]} to "
             f"{day[x['b']]} ({x['from']:.0f} then {x['to']:.0f})", "244")
@@ -114,6 +118,11 @@ def evidence(f, weekly):
         if n - g["i"] <= RECENT[size] and g["state"] != "filled" and g["kind"][:3] in ("bre", "run"):
             add(1 if g["up"] else -1, 1, f"{'Up' if g['up'] else 'Down'} gap of {day[g['i']]} still {g['state']} "
                 f"({g['kind']})", g["page"])
+    b = f["rebound"]
+    if b and b["inside"]:
+        what = "bounce" if b["bounce"] else "dip"
+        add(-1 if b["bounce"] else 1, 1, f"Price has taken back {b['now']:.0%} of its last main {'fall' if b['bounce'] else 'rise'}, "
+            f"inside the 40-60% zone where a {what} often ends", "402")
     c = f["channel"]
     if c and c["short"]:
         add(-1 if c["offset"] > 0 else 1, 1, "The last swing fell short of the channel line", "83")
@@ -222,6 +231,60 @@ def scenarios(f, below, above):
     return out
 
 
+def exit_plan(series):
+    """Stops and exit signals for someone who already holds the share, from daily bars."""
+    s = series.get("1d")
+    if s is None or len(s) < 60:
+        return None
+    f = study(s)
+    flat = sum(1 for i in range(len(s) - 60, len(s)) if s.h[i] == s.l[i])
+    return {"facts": f, "stops": stops(f), "signals": exit_signals(s), "rebound": f["rebound"],
+            "stretched": f["stretched"], "locked": flat}
+
+
+def exit_lines(x):
+    """The plan in words, shared by the text sheet and the report."""
+    f, s = x["facts"], x["facts"]["series"]
+    out = []
+    on = [q for q in x["signals"] if q[2] is not None]
+    out.append(f"{len(on)} of {len(x['signals'])} exit rules are giving a signal.")
+    if x["stretched"]:
+        out.append(f"Stretched: momentum is overbought and the last main trough is {x['stretched']:.0%} below the price. That can last in a strong trend "
+                   "[244-246], but the book then suggests some profit-taking or a tight stop [399].")
+    b = x["rebound"]
+    if b:
+        low, high = b["zone"]
+        what, move = ("bounce", "fall") if b["bounce"] else ("dip", "rise")
+        place = "inside" if b["inside"] else "short of" if b["now"] < 0.4 else "past"
+        out.append(f"Last main {move}: {num(b['from'].p)} to {num(b['to'].p)}. Price has taken back {max(0, b['now']):.0%}, {place} the 40-60% zone of "
+                   f"{num(low)} to {num(high)} where a {what} often ends [402].")
+    if x["stops"][0][2] == x["stops"][2][2]:
+        out.append("All three stops sit at the same low, so there is no room to stage an exit between them.")
+    if x["locked"]:
+        out.append(f"On {x['locked']} of the last 60 sessions it traded at a single price all day, so a stop may not fill near its level.")
+    return out
+
+
+def holder_note(results, plan):
+    """One line for a holder when the reading and the exit rules pull apart."""
+    if not plan:
+        return ""
+    on = sum(q[2] is not None for q in plan["signals"])
+    text = f"{on} of {len(plan['signals'])} exit rules are on"
+    b = plan["rebound"]
+    if b and b["bounce"] and b["inside"]:
+        text += ", and price is in the 40-60% zone where a bounce often ends [402]"
+    first = results[0]
+    if "bull" in first["verdict"] and first["interval"] == "1d" and on >= 4:
+        text += f". This conflicts with the {first['verdict']} {first['name']} reading: the trend is not broken, but the momentum behind it is"
+    return "For a holder: " + text + "."
+
+
+def stretch_note(f):
+    return (f"stretched: overbought, with the last main trough, which would prove the view wrong, {f['stretched']:.0%} below the price"
+            if f["stretched"] else "")
+
+
 def num(x):
     return f"{x:,.0f}" if abs(x) >= 10000 else f"{x:,.2f}" if abs(x) >= 1 else f"{x:.4g}"
 
@@ -317,15 +380,18 @@ def readings(f):
     return out
 
 
-def sheet(results, notes, meta):
+def sheet(results, notes, meta, plan=None):
     lines = [f"# {meta.get('name') or meta.get('symbol') or 'Price file'} ({meta.get('symbol', 'symbol not stated')}) "
-             f"{meta.get('currency', '')}".rstrip()]
+             f"{meta.get('currency', '')}".rstrip()] + [q for q in [holder_note(results, plan)] if q]
     for x in results:
         f, s = x["facts"], x["facts"]["series"]
         lines += ["", f"## {x['name'].upper()}: next {x['label']} ({'to ' if x['until'][0] == x['until'][1] else str(x['until'][0]) + ' to '}{x['until'][1]}), {BARS[x['interval']]} bars",
                   f"Studied {s.dates[f['start']]} to {s.dates[-1]}; last price {num(f['price'])}"
                   + ("; the last bar is unfinished" if s.partial else ""),
-                  f"Verdict: {x['verdict']} (score {x['score']:+.2f} on -1 to +1)", "", "Evidence"]
+                  f"Verdict: {x['verdict']} (score {x['score']:+.2f} on -1 to +1)"]
+        if f["stretched"]:
+            lines.append(f"Warning: {stretch_note(f)} [244-246, 399]")
+        lines += ["", "Evidence"]
         for d, w, text, page in sorted(x["evidence"], key=lambda e: (-abs(e[0]), -e[1])):
             lines.append(f"  {'+' if d > 0 else '-' if d < 0 else '0'}{w if d else ' '} {text} [{page}]")
         lines += ["", "Swings: " + ", ".join(f"{'peak' if p.peak else 'trough'} {num(p.p)} ({s.dates[p.i]}{'' if p.firm else ', running'})"
@@ -345,6 +411,15 @@ def sheet(results, notes, meta):
             if y["wrong"]:
                 lines.append(f"    this view is wrong {'below' if way == 'up' else 'above'} {num(y['wrong'])}"
                              + (f"; reward to risk from here to {num(y['goal'])} is {y['ratio']:.1f} to 1, against the book's 3 to 1 [397]" if y["ratio"] is not None else ""))
+    if plan:
+        s = plan["facts"]["series"]
+        lines += ["", "## EXIT PLAN, for someone who already holds it (daily bars)"] + ["  " + q for q in exit_lines(plan)]
+        lines += ["  Stops"] + [f"    {name}: {num(level)}, {level / plan['facts']['price'] - 1:.0%} from here ({why}) [{page}]"
+                                for name, why, level, page in plan["stops"]]
+        lines += ["  Exit rules"] + [f"    {'ON ' if i is not None else 'off'} {name}"
+                                     + (f", since {s.dates[i]} at {num(s.c[i])}" if i is not None else "")
+                                     + f"; {times} signal{'s' if times != 1 else ''} in the period studied [{page}]"
+                                     for name, page, i, times in plan["signals"]]
     if notes:
         lines += ["", "Data notes"] + ["  " + n for n in notes]
     return "\n".join(lines)
@@ -355,24 +430,30 @@ def main():
     parser = argparse.ArgumentParser(description="Chart study by the rules in Murphy's book")
     parser.add_argument("prices", help="file from prices.py, or a CSV with date, open, high, low, close, volume")
     parser.add_argument("--horizons", default=DEFAULT, help=f"default {DEFAULT}")
+    parser.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                        help="study the chart as it stood at the close of this day, using no later price")
     parser.add_argument("--html", help="also write a report with charts to this file")
     args = parser.parse_args()
     try:
         with open(args.prices, encoding="utf-8-sig") as f:
             series, notes = parse(f.read())
+        if args.as_of:
+            series = as_of(series, args.as_of)
+            notes.append(f"Shown as it stood at the close of {series['1d'].dates[-1]}; no later price was used.")
         results = analyse(series, horizons(args.horizons))
         meta = next(iter(series.values())).meta
         if meta.get("symbol", "").endswith("=F"):
             notes.append("This is a continuous futures price. Joining contracts can leave false gaps at each changeover [182-184].")
         last = max(s.dates[-1] for s in series.values())
-        if (date.today() - last).days > 7 and "1d" in series:
+        if not args.as_of and (date.today() - last).days > 7 and "1d" in series:
             notes.append(f"The newest price is from {last}; check that it is recent enough.")
         if not all(s.has_volume for s in series.values()):
             notes.append("Volume is missing or thin, so volume tests were skipped where it was.")
-        print(sheet(results, notes, meta))
+        plan = exit_plan(series)
+        print(sheet(results, notes, meta, plan))
         if args.html:
             with open(args.html, "w", encoding="utf-8") as f:
-                f.write(report.page(results, notes, meta))
+                f.write(report.page(results, notes, meta, plan))
             print(f"\nReport with charts: {args.html}")
     except (OSError, ValueError) as e:
         sys.exit(f"error: {e}")

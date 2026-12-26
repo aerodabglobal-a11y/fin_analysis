@@ -219,6 +219,29 @@ def parse(text, today=None):
     return out, notes
 
 
+def as_of(series, day):
+    """The same series as they stood at the close of an earlier day, with nothing later left in."""
+    if "1d" not in series:
+        raise ValueError("daily prices are needed to go back to an earlier date")
+    bars = {k: list(zip(s.dates, s.o, s.h, s.l, s.c, s.v)) for k, s in series.items()}
+    daily = [r for r in bars["1d"] if r[0] <= day]
+    if not daily:
+        raise ValueError(f"the daily prices start on {bars['1d'][0][0]}, after {day}")
+    last, out = daily[-1][0], {}
+    for k, s in series.items():
+        first, end = period(last, k)
+        if k == "1d":
+            rows, partial = daily, s.partial and last == s.dates[-1]
+        else:
+            if daily[0][0] > first and bars["1d"][0][0] != bars[k][0][0]:
+                raise ValueError(f"daily prices must reach back to {first} to rebuild the {NAMES[k]} bar of {last}")
+            # the bar that was still forming is built again from the days known by then
+            rows = [r for r in bars[k] if r[0] < first] + resample([r for r in daily if r[0] >= first], k)
+            partial = day < end - timedelta(days=2 if k == "1wk" else 0)
+        out[k] = Series(k, rows, s.meta, partial)
+    return out
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Find a symbol or download its price history")

@@ -1,7 +1,7 @@
 ---
 name: jmurphy-analyze
-description: Technical chart analysis of a share, index, commodity, currency or crypto asset using only the rules in John J. Murphy's book Technical Analysis of the Financial Markets, giving trend, support and resistance, trendlines, chart patterns, gaps, targets and scenarios for the short (6-8 weeks), mid (6-8 months) and long term (12-18 months), with a page of the book for every finding. Use when the user types /jmurphy-analyze with a name, or asks for a Murphy-style or by-the-book technical or chart analysis, chart patterns, support and resistance, or price targets.
-argument-hint: <share, index or commodity name> [durations, such as short=4w or 3m]
+description: Technical chart analysis of a share, index, commodity, currency or crypto asset using only the rules in John J. Murphy's book Technical Analysis of the Financial Markets, giving trend, support and resistance, trendlines, chart patterns, gaps, targets, scenarios and an exit plan for the short (6-8 weeks), mid (6-8 months) and long term (12-18 months), with a page of the book for every finding. Use when the user types /jmurphy-analyze with a name, or asks for a Murphy-style or by-the-book technical or chart analysis, chart patterns, support and resistance, price targets or exit and stop levels, or how a chart looked on a past date.
+argument-hint: <share, index or commodity name> [durations, such as short=4w or 3m] [on a past date]
 ---
 
 # Murphy chart analysis
@@ -43,6 +43,8 @@ python "${CLAUDE_SKILL_DIR}/scripts/analyze.py" prices.csv --html <SYMBOL>-chart
 
 The default horizons are `short=6-8w,mid=6-8m,long=12-18m`. If the user named durations, pass them: `--horizons "short=3-4w,mid=6-8m,long=12-18m"`, or `--horizons 3m` for one horizon only. Horizons up to 3 months use daily bars, up to 10 months weekly, and longer ones monthly.
 
+**Past dates.** To see the chart as it stood on an earlier day, add `--as-of YYYY-MM-DD`. Nothing later is used. Do this whenever the user asks what the analysis would have said at a peak, on a results day or on any past date, and give each date its own `--html` file name. If the date comes from an event, look the event's date up and cite it. Report what the study showed that day, including where it was wrong, and only then say what happened next.
+
 If a horizon fails for lack of history, run the others and say which was left out and why.
 
 ## 4. Interpret
@@ -54,6 +56,9 @@ Read `${CLAUDE_SKILL_DIR}/references/rules.md` before writing. Work from the lon
 - **What is unconfirmed?** A forming pattern is a possibility, not a signal. Mark provisional signals, two-point trendlines and patterns already mostly undone by later prices as weak.
 - **Where do tools agree?** An area backed by several tools matters more than one with a single reason.
 
+- **Is it stretched?** A "stretched" warning means the trend is up but overbought, with the level that proves it wrong far below. Say this beside the word bullish, never in place of it.
+- **Does the exit plan disagree?** The horizon readings follow the trend and turn late. The exit rules turn earlier and give more false alarms. When a bullish reading comes with four or more exit rules on, or a bounce inside the 40-60% zone, lead with that conflict.
+
 Use only this book's concepts. Leave out news, earnings, valuation, analyst targets and the user's own holdings, even if you know them. If the user asks for those, keep them in a separate, labelled section.
 
 ## 5. Answer
@@ -63,13 +68,15 @@ Show the HTML report with whatever this session offers for showing a file. In th
 1. One or two sentences with the overall reading, the price and its date.
 2. A table with a row per horizon: reading, trend, key support, key resistance, target or next level, and the level that proves the reading wrong.
 3. For each horizon, two to four sentences: the main reasons, any pattern with its state and target, and the most likely path with what would change it. Give page references as (p. 103).
-4. What the evidence disagrees on, and any data notes that matter.
+4. The exit plan in two or three lines: how many exit rules are on, the tight, medium and loose stop levels, and the bounce or dip zone. If the user holds the share or asks about getting out, give it in full, near the top, with the false-alarm counts.
+5. What the evidence disagrees on, and any data notes that matter.
 
 Rules for the wording:
 
 - Targets are the book's *minimum* measured objectives. Say "minimum target", with the page, and only for completed patterns. For a forming pattern say "would point to".
 - Never invent a probability. The score is a weighing of evidence, with weights chosen by this plugin, not by Murphy.
 - State both scenarios for each horizon, even when the reading is clear.
+- A stop level is where the book would place one, not an instruction to sell. Say that tight stops give more false alarms, and that a stop may not fill when a share trades at a single price all day.
 - Explain a term in a few words the first time it appears.
 - Describe and explain; do not tell the user to buy, sell or hold. Close with one line saying that this is a reading of the chart, and that patterns fail and targets are missed.
 - Paraphrase the book. Do not quote passages from it.

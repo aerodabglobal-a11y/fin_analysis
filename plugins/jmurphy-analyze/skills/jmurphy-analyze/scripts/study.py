@@ -13,6 +13,8 @@ LEVEL_TOL = 0.75                               # levels within this many bar ran
 SAME = 0.20                                    # peaks this close, as a share of pattern height, are "equal"
 FLAT = 0.20                                    # a pattern edge moving less than this share of height is flat
 HEAVY = 1.3                                    # volume this many times its 20-bar average is heavy
+VOLUME_BARS = {"1d": 20, "1wk": 10, "1mo": 6}  # bars compared for rising against falling volume
+STRETCH = {"1d": 0.15, "1wk": 0.25, "1mo": 0.35}  # overbought and this far above its last trough is stretched
 RECENT = {"1d": 25, "1wk": 16, "1mo": 8}       # bars for which a finished pattern stays in the report
 WINDOW = {"1d": 190, "1wk": 156, "1mo": 240}   # bars studied: the book's 6-9 months daily, then longer
 
@@ -107,6 +109,28 @@ def obv(s):
     out = [0.0]
     for i in range(1, len(s)):
         out.append(out[-1] + (s.v[i] if s.c[i] > s.c[i - 1] else -s.v[i] if s.c[i] < s.c[i - 1] else 0))
+    return out
+
+
+def parabolic(s, step=0.02, most=0.20):
+    """Wilder's parabolic stop and reverse, p. 381-383. True where the stop is above price (short)."""
+    long, stop, best, pace, out = True, s.l[0], s.h[0], step, [False]
+    for i in range(1, len(s)):
+        stop += pace * (best - stop)
+        back = range(max(0, i - 2), i)
+        if long:
+            stop = min(stop, *(s.l[k] for k in back))
+            if s.l[i] < stop:
+                long, stop, best, pace = False, best, s.l[i], step
+            elif s.h[i] > best:
+                best, pace = s.h[i], min(most, pace + step)
+        else:
+            stop = max(stop, *(s.h[k] for k in back))
+            if s.h[i] > stop:
+                long, stop, best, pace = True, best, s.h[i], step
+            elif s.l[i] < best:
+                best, pace = s.l[i], min(most, pace + step)
+        out.append(not long)
     return out
 
 
@@ -620,6 +644,84 @@ def divergence(s, pivots, line, low, high):
     return out
 
 
+# ---------- leaving a trade ----------
+def exit_signals(s):
+    """The book's exit rules on daily bars, each as on or off, for someone who holds the share.
+    [(rule, page, on since bar or None, times it switched on in the bars studied)]"""
+    n, c = len(s), s.c
+
+    def weeks(k):           # out below the low of the last k weeks, back in above their high, p. 216-218
+        on, out = False, []
+        for i in range(n):
+            if i >= 5 * k:
+                on = True if s.l[i] < min(s.l[i - 5 * k:i]) else False if s.h[i] > max(s.h[i - 5 * k:i]) else on
+            out.append(on)
+        return out
+    r, hot, left = rsi(c), False, []
+    on = False
+    for v in r:
+        if v is not None:
+            if v > 70:
+                hot, on = True, False
+            elif hot:
+                hot, on = False, True
+        left.append(on)
+    five, twenty, fifty = sma(c, 5), sma(c, 20), sma(c, 50)
+    line, signal = macd(c)
+    under = lambda a, b: [None not in (x, y) and x < y for x, y in zip(a, b)]
+    rules = [("RSI came back below 70", "244-246", left), ("Parabolic stop hit", "381-383", parabolic(s)),
+             ("One-week low broken", "217-218", weeks(1)), ("MACD below its signal line", "252-255", under(line, signal)),
+             ("5-day average below the 20-day", "203-204", under(five, twenty)),
+             ("Two-week low broken", "217-218", weeks(2)), ("Four-week low broken", "215-217", weeks(4)),
+             ("Close below the 50-day average", "201-203", under(c, fifty))]
+    start, out = max(50, n - WINDOW["1d"]), []
+    for name, page, x in rules:
+        turns = [i for i in range(start, n) if x[i] and not x[i - 1]]
+        since = None
+        if x[-1]:
+            since = n - 1
+            while since and x[since - 1]:
+                since -= 1
+        out.append((name, page, since, len(turns)))
+    return out
+
+
+def stops(f):
+    """Tight, medium and loose stop levels for a holder, p. 217-218 and 398-399."""
+    s = f["series"]
+    out = [("tight", "low of the last week", min(s.l[-5:]), "217-218"),
+           ("medium", "low of the last two weeks", min(s.l[-10:]), "217-218")]
+    # a loose stop is never above the medium one, so a fresh low inside the last two weeks is passed over
+    trough = [p.p for p in f["pivots"] if not p.peak and p.p <= out[1][2]]
+    loose = trough[-1] if trough else min(s.l[-20:])
+    out.append(("loose", "last main trough" if trough else "low of the last four weeks", loose,
+                "49-57, 398-399" if trough else "215-217"))
+    return out
+
+
+def rebound(f):
+    """How much of the last main swing has been taken back. The book looks for bounces of 40-60%
+    to end inside a downtrend, and for dips of 40-60% to end inside an uptrend (p. 402)."""
+    s, rule, piv = f["series"], f["rule"], f["pivots"]
+    if not rule or len(piv) < 2:
+        return None
+    falling = rule[0] == "down"
+    ends = [p for p in piv if p.peak != falling]          # troughs after a fall, peaks after a rise
+    if not ends:
+        return None
+    end = ends[-1]
+    before = [p for p in piv if p.peak == falling and p.i < end.i]
+    if not before:
+        return None
+    top, size = before[-1], abs(before[-1].p - end.p)
+    if size <= 0:
+        return None
+    sign = 1 if falling else -1
+    now = sign * (s.c[-1] - end.p) / size
+    return {"bounce": falling, "from": top, "to": end, "now": now,
+            "zone": tuple(sorted((end.p + sign * 0.4 * size, end.p + sign * 0.6 * size))), "inside": 0.4 <= now <= 0.6}
+
+
 # ---------- one time frame ----------
 def study(s):
     """Run every rule on one series and return the facts."""
@@ -648,7 +750,7 @@ def study(s):
                 rule = ("up", i) if rule is None or rule[0] != "up" else rule
             elif s.l[i] < min(s.l[i - week:i]):
                 rule = ("down", i) if rule is None or rule[0] != "down" else rule
-    recent = range(max(1, n - 20), n)
+    recent = range(max(1, n - VOLUME_BARS[s.interval]), n)
     up_vol = [s.v[i] for i in recent if s.c[i] > s.c[i - 1]]
     down_vol = [s.v[i] for i in recent if s.c[i] < s.c[i - 1]]
     mid20 = sma(s.c, 20)
@@ -658,7 +760,9 @@ def study(s):
         dev = statistics.pstdev(s.c[-20:])
         bands = {"low": mid20[-1] - 2 * dev, "mid": mid20[-1], "high": mid20[-1] + 2 * dev,
                  "rank": sum(w <= widths[-1][0] for w, _ in widths) / len(widths)}
-    return {"series": s, "start": start, "unit": unit, "price": price, "pivots": major, "minor": minor,
+    # The middle value is used, so that one or two huge bars cannot decide the comparison.
+    enough = s.has_volume and min(len(up_vol), len(down_vol)) >= 2
+    out = {"series": s, "start": start, "unit": unit, "price": price, "pivots": major, "minor": minor,
             "trend": trend(major, 0.5 * unit), "minor_trend": trend(minor, 0.5 * unit),
             "support": below, "resistance": above, "round": rounds, "up_line": up_line, "down_line": down_line,
             "channel": channel(s, major, up_line, tr) or channel(s, major, down_line, tr),
@@ -666,8 +770,13 @@ def study(s):
             "patterns": patterns(s, (major, minor), pct, tr), "candles": candles(s, d),
             "rsi": r, "k": k, "d": d, "macd": line, "macd_signal": signal, "adx": adx, "plus": plus, "minus": minus,
             "divergence": divergence(s, major, r, 40, 60), "rule": rule, "bands": bands, "obv": obv(s),
-            "up_volume": statistics.fmean(up_vol) if up_vol and s.has_volume else None,
-            "down_volume": statistics.fmean(down_vol) if down_vol and s.has_volume else None}
+            "up_volume": statistics.median(up_vol) if enough else None,
+            "down_volume": statistics.median(down_vol) if enough else None}
+    out["rebound"] = rebound(out)
+    trough = [p.p for p in major if not p.peak and p.p < price]
+    room = (price - trough[-1]) / price if trough else 0
+    out["stretched"] = room if r[-1] and d[-1] and r[-1] > 70 and d[-1] > 80 and room > STRETCH[s.interval] else None
+    return out
 
 
 def last_cross(a, b):

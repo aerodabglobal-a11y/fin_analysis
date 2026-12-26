@@ -180,6 +180,82 @@ class Data(unittest.TestCase):
             prices.parse("date,close\n2026-06-01,5\n")
 
 
+class Exits(unittest.TestCase):
+    def test_parabolic_follows_a_trend_and_then_turns(self):
+        rise = study.parabolic(path([(0, 100), (40, 140)], wiggle=0.2))
+        self.assertFalse(any(rise))
+        turn = study.parabolic(path([(0, 100), (40, 140), (60, 120)], wiggle=0.2))
+        self.assertFalse(turn[39])
+        self.assertTrue(turn[-1])
+
+    def test_exit_rules_after_a_turn(self):
+        s = path([(0, 60), (70, 130), (90, 110)])
+        on = {name: since for name, _, since, _ in study.exit_signals(s)}
+        # Peak bar 69 has a low of 128.7. Bar 74 is the first below the low of the five bars before it.
+        first = next(i for i in range(70, 90) if s.l[i] < min(s.l[i - 5:i]))
+        self.assertEqual(on["One-week low broken"], first)
+        self.assertIsNotNone(on["RSI came back below 70"])
+        self.assertTrue(all(v is None for v in (q[2] for q in study.exit_signals(path([(0, 60), (90, 150)])))))
+
+    def test_stop_levels(self):
+        f = study.study(path([(0, 60), (30, 100), (45, 80), (70, 130)]))
+        got = {name: level for name, _, level, _ in study.stops(f)}
+        self.assertAlmostEqual(got["loose"], 79.7)
+        self.assertAlmostEqual(got["tight"], 130 - 5 * 2 - 0.3)     # two a bar, five bars back
+        self.assertAlmostEqual(got["medium"], 130 - 10 * 2 - 0.3)
+
+    def test_loose_stop_is_never_above_the_medium_one(self):
+        f = study.study(path([(0, 60), (30, 100), (45, 80), (66, 130), (70, 112), (71, 113)]))
+        tight, medium, loose = (level for _, _, level, _ in study.stops(f))
+        self.assertAlmostEqual(tight, 111.7)
+        self.assertTrue(tight >= medium >= loose)
+
+    def test_bounce_zone(self):
+        f = study.study(path([(0, 60), (40, 150), (55, 110), (62, 130)], wiggle=0))
+        b = f["rebound"]
+        self.assertTrue(b["bounce"] and b["inside"])
+        self.assertAlmostEqual(b["now"], 0.5)                       # 20 back out of a fall of 40
+        self.assertEqual([round(x, 6) for x in b["zone"]], [126, 134])
+
+    def test_stretched_needs_distance_and_momentum(self):
+        far = study.study(path([(0, 100), (30, 120), (40, 110), (70, 170)]))
+        self.assertAlmostEqual(far["stretched"], (170 - 109.7) / 170)
+        self.assertIsNone(study.study(path([(0, 100), (30, 120), (40, 110), (70, 170), (82, 150)]))["stretched"])
+
+    def test_one_break_counts_once(self):
+        s = path([(0, 60), (40, 100), (55, 85), (70, 100), (90, 85), (96, 80)])
+        f = study.study(s)
+        twin = dict(next(p for p in f["patterns"] if p["state"] == "completed"), name="twin")
+        before = analyze.verdict(analyze.evidence(f, None))[1]
+        f["patterns"].append(twin)
+        items = analyze.evidence(f, None)
+        self.assertEqual(analyze.verdict(items)[1], before)
+        self.assertTrue(any("not counted again" in i[2] for i in items))
+
+    def test_one_huge_bar_does_not_decide_volume(self):
+        s = path([(0, 100), (3, 103), (6, 100)] + [(6 + 3 * k, 103 if k % 2 else 100) for k in range(1, 16)],
+                 volume=lambda i: 10 ** 9 if i == 49 else 1000)
+        f = study.study(s)
+        self.assertEqual(f["up_volume"], f["down_volume"])
+
+
+class AsOf(unittest.TestCase):
+    def test_nothing_later_is_used(self):
+        days = [(date(2026, 1, 5) + timedelta(d), 100 + d) for d in range(150) if (date(2026, 1, 5) + timedelta(d)).weekday() < 5]
+        text = Data.HEAD + "".join(f"{d},{p},{p + 1},{p - 1},{p},10\n" for d, p in days)
+        full, _ = prices.parse(text, today=date(2026, 12, 1))
+        cut = prices.as_of(full, date(2026, 4, 15))                 # a Wednesday
+        self.assertEqual({k: s.c[-1] for k, s in cut.items()}, {"1d": 200, "1wk": 200, "1mo": 200})
+        self.assertEqual((cut["1wk"].h[-1], cut["1wk"].v[-1]), (201, 30))
+        self.assertTrue(cut["1wk"].partial and cut["1mo"].partial)
+        same, _ = prices.parse(Data.HEAD + "".join(f"{d},{p},{p + 1},{p - 1},{p},10\n" for d, p in days if d <= date(2026, 4, 15)),
+                               today=date(2026, 4, 15))
+        for k in same:
+            self.assertEqual((same[k].dates, same[k].h, same[k].v), (cut[k].dates, cut[k].h, cut[k].v))
+        with self.assertRaises(ValueError):
+            prices.as_of(full, date(2025, 1, 1))
+
+
 class Report(unittest.TestCase):
     def test_horizons(self):
         got = [(h[0], h[4]) for h in analyze.horizons(analyze.DEFAULT)]
