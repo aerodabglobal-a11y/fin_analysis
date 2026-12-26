@@ -239,6 +239,34 @@ class Exits(unittest.TestCase):
         self.assertEqual(f["up_volume"], f["down_volume"])
 
 
+class Holding(unittest.TestCase):
+    def plan(self, points):
+        x = analyze.analyse({"1d": path(points, wiggle=0)}, analyze.horizons("short=6-8w"))[0]
+        return x, [text for _, text, _ in analyze.holding(x)]
+
+    def test_after_a_fall(self):
+        # 150 to 110 and back to 122: 30% of the fall. The zone is 110 + 16 to 110 + 24.
+        x, (sell, protect, wrong) = self.plan([(0, 60), (40, 150), (55, 110), (60, 122)])
+        self.assertTrue(sell.startswith("126.00 to 134.00"))
+        self.assertIn("3% above the price", sell)
+        self.assertTrue(protect.startswith("a stop at 110.00, 10% below"))
+        self.assertIn("above 135.34, clearly past 134.00", wrong)       # 134 with the 1% filter
+        self.assertIn("Above 150.00", wrong)
+
+    def test_at_a_new_high(self):
+        # the last trough, 80, is 47% down: too far to protect anything, so the two-week low is used
+        x, (sell, protect, wrong) = self.plan([(0, 60), (20, 90), (30, 80), (70, 150)])
+        self.assertIn("no level above", sell)
+        self.assertIn("a stop at 132.50", protect)                      # 1.75 a bar, ten bars back
+        self.assertNotIn("goes on", wrong)
+
+    def test_levels_stay_on_their_own_side(self):
+        for points in ([(0, 60), (40, 150), (55, 110), (60, 122)], [(0, 150), (40, 80), (60, 95), (75, 70)],
+                       [(0, 100), (20, 120), (40, 100), (60, 120), (72, 110)], [(0, 60), (40, 150), (55, 110), (66, 140)]):
+            x, _ = self.plan(points)
+            self.assertLessEqual(study.guard(x["facts"])[0], x["facts"]["price"])
+
+
 class AsOf(unittest.TestCase):
     def test_nothing_later_is_used(self):
         days = [(date(2026, 1, 5) + timedelta(d), 100 + d) for d in range(150) if (date(2026, 1, 5) + timedelta(d)).weekday() < 5]

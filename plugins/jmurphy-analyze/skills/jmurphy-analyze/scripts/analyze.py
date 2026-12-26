@@ -12,7 +12,7 @@ from datetime import date, timedelta
 
 import report
 from prices import as_of, parse
-from study import FILTER, RECENT, VOLUME_BARS, exit_signals, last_cross, sma, stops, study
+from study import FILTER, RECENT, VOLUME_BARS, exit_signals, guard, last_cross, sma, stops, study
 
 DEFAULT = "short=6-8w,mid=6-8m,long=12-18m"
 WEEKS = {"d": 1 / 5, "w": 1, "m": 52 / 12, "y": 52}
@@ -280,6 +280,35 @@ def holder_note(results, plan):
     return "For a holder: " + text + "."
 
 
+def holding(x):
+    """For someone who holds the share, over one horizon: where the book looks to sell into strength,
+    where it protects the rest, and what would prove that wrong. [(heading, text, pages)]"""
+    f, b, price = x["facts"], x["facts"]["rebound"], x["facts"]["price"]
+    pct = FILTER[x["interval"]]
+    stop, why, page = guard(f)
+    away = f"{abs(stop / price - 1):.0%} below" if stop < price else "at the price now"
+    protect = ("Protect the rest", f"a stop at {num(stop)}, {away} ({why})", page)
+    if b and b["bounce"] and b["now"] <= 0.6:
+        low, high = b["zone"]
+        place = "price is inside it now" if b["inside"] else "just above the price" if low / price < 1.01 else f"{low / price - 1:.0%} above the price"
+        return [("Sell into strength", f"{num(low)} to {num(high)}, the area where a bounce often ends; {place}", "402"), protect,
+                ("Proved wrong by", f"a close above {num(high * (1 + pct))}, clearly past {num(high)}. Above {num(b['from'].p)}, "
+                 "where the fall began, the uptrend would be back", "71, 402")]
+    ahead = x["scenarios"]["up"]["targets"]
+    if ahead:
+        level, what, where = ahead[0]
+        sell = ("Sell into strength", f"{num(level)}, the next level above ({what})", where)
+    else:
+        sell = ("Sell into strength", "no level above to aim for, so the book lets profits run and moves the stop up"
+                + (". It is stretched, though, so some profit-taking or a closer stop fits" if f["stretched"] else ""),
+                "398-399")
+    peak = max((p.p for p in f["pivots"][-2:] if p.peak), default=None)
+    wrong = f"a close below {num(stop * (1 - pct))}, clearly past the stop, which puts the rise in doubt"
+    if peak and peak > price:
+        wrong += f". Above {num(peak)}, the rise goes on"
+    return [sell, protect, ("Proved wrong by", wrong, "49-57, 71")]
+
+
 def stretch_note(f):
     return (f"stretched: overbought, with the last main trough, which would prove the view wrong, {f['stretched']:.0%} below the price"
             if f["stretched"] else "")
@@ -383,6 +412,10 @@ def readings(f):
 def sheet(results, notes, meta, plan=None):
     lines = [f"# {meta.get('name') or meta.get('symbol') or 'Price file'} ({meta.get('symbol', 'symbol not stated')}) "
              f"{meta.get('currency', '')}".rstrip()] + [q for q in [holder_note(results, plan)] if q]
+    lines += ["", "## IF YOU HOLD IT, by the book's rules"]
+    for x in results:
+        lines.append(f"  {x['name'].capitalize()} ({x['label']}), reading {x['verdict']}")
+        lines += [f"    {head}: {text} [{page}]" for head, text, page in holding(x)]
     for x in results:
         f, s = x["facts"], x["facts"]["series"]
         lines += ["", f"## {x['name'].upper()}: next {x['label']} ({'to ' if x['until'][0] == x['until'][1] else str(x['until'][0]) + ' to '}{x['until'][1]}), {BARS[x['interval']]} bars",

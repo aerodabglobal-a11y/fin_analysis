@@ -703,9 +703,13 @@ def rebound(f):
     """How much of the last main swing has been taken back. The book looks for bounces of 40-60%
     to end inside a downtrend, and for dips of 40-60% to end inside an uptrend (p. 402)."""
     s, rule, piv = f["series"], f["rule"], f["pivots"]
-    if not rule or len(piv) < 2:
+    if len(piv) < 2:
         return None
-    falling = rule[0] == "down"
+    if rule:
+        falling = rule[0] == "down"
+    else:       # monthly bars are too long for the four-week rule, so the swings decide
+        peaks = [p.p for p in piv if p.peak]
+        falling = not piv[-1].peak or len(peaks) > 1 and peaks[-1] < peaks[-2]
     ends = [p for p in piv if p.peak != falling]          # troughs after a fall, peaks after a rise
     if not ends:
         return None
@@ -720,6 +724,21 @@ def rebound(f):
     now = sign * (s.c[-1] - end.p) / size
     return {"bounce": falling, "from": top, "to": end, "now": now,
             "zone": tuple(sorted((end.p + sign * 0.4 * size, end.p + sign * 0.6 * size))), "inside": 0.4 <= now <= 0.6}
+
+
+def guard(f):
+    """(level, what sets it, page): the stop for this time frame. It is the last main trough, unless
+    that is too far away to protect anything; then it is the weekly-rule low (p. 215-218)."""
+    s, price = f["series"], f["price"]
+    trough = [p.p for p in f["pivots"] if not p.peak and p.p <= price]
+    if trough and (price - trough[-1]) / price <= STRETCH[s.interval]:
+        return trough[-1], "last main trough", "49-57"
+    bars, words, page = {"1d": (10, "two weeks", "217-218"), "1wk": (4, "four weeks", "215-217"),
+                         "1mo": (2, "two months", "218")}[s.interval]
+    low = min(s.l[-bars:])
+    if trough and low == trough[-1]:
+        return low, "last main trough", "49-57"
+    return low, f"low of the last {words}, as the last main trough is too far away", page
 
 
 # ---------- one time frame ----------

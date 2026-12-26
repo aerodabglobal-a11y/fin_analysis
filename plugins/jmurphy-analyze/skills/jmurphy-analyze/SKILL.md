@@ -68,7 +68,7 @@ Show the HTML report with whatever this session offers for showing a file. In th
 1. One or two sentences with the overall reading, the price and its date.
 2. A table with a row per horizon: reading, trend, key support, key resistance, target or next level, and the level that proves the reading wrong.
 3. For each horizon, two to four sentences: the main reasons, any pattern with its state and target, and the most likely path with what would change it. Give page references as (p. 103).
-4. The exit plan in two or three lines: how many exit rules are on, the tight, medium and loose stop levels, and the bounce or dip zone. If the user holds the share or asks about getting out, give it in full, near the top, with the false-alarm counts.
+4. "If you hold it", for every horizon, from the section of that name: **Sell into strength**, **Protect the rest** and **Proved wrong by**, with the levels as printed. Add in one line how many exit rules are on. Put this straight after the table when the user holds the share or asks about getting out, and then also give the tight, medium and loose stops and the false-alarm counts.
 5. What the evidence disagrees on, and any data notes that matter.
 
 Rules for the wording:
@@ -76,7 +76,7 @@ Rules for the wording:
 - Targets are the book's *minimum* measured objectives. Say "minimum target", with the page, and only for completed patterns. For a forming pattern say "would point to".
 - Never invent a probability. The score is a weighing of evidence, with weights chosen by this plugin, not by Murphy.
 - State both scenarios for each horizon, even when the reading is clear.
-- A stop level is where the book would place one, not an instruction to sell. Say that tight stops give more false alarms, and that a stop may not fill when a share trades at a single price all day.
+- "Sell into strength" and stop levels are where the book's rules point, not an instruction to sell. The user decides. Say that tight stops give more false alarms, and that a stop may not fill when a share trades at a single price all day.
 - Explain a term in a few words the first time it appears.
 - Describe and explain; do not tell the user to buy, sell or hold. Close with one line saying that this is a reading of the chart, and that patterns fail and targets are missed.
 - Paraphrase the book. Do not quote passages from it.

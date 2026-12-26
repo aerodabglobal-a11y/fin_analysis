@@ -33,7 +33,7 @@ Claude also picks these up from ordinary requests, such as "build a DCF for this
 | Mid | 6-8 months | weekly |
 | Long | 12-18 months | monthly |
 
-It also gives an exit plan for someone who already holds the share: which of the book's exit rules are on, tight, medium and loose stop levels, and where a bounce often ends. Ask for a past date, such as `/jmurphy-analyze reliance on 7 October 2026`, to see the chart as it stood then.
+For someone who already holds the share, it gives three lines for each horizon: where the book looks to sell into strength, where it protects the rest, and what would prove that wrong. An exit plan adds which of the book's exit rules are on, with tight, medium and loose stop levels. Ask for a past date, such as `/jmurphy-analyze reliance on 7 October 2026`, to see the chart as it stood then.
 
 Add your own durations after the name, such as `/jmurphy-analyze gold short=3w` or `/jmurphy-analyze gold 3m`.
 

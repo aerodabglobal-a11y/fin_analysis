@@ -13,6 +13,7 @@ th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);verti
 .up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--mute)}b.up,b.down,b.flat{text-transform:capitalize}
 svg{width:100%;min-width:720px;height:auto;display:block}svg text{font:13px system-ui,"Segoe UI",sans-serif;fill:var(--mute)}
 .key span{margin-right:16px;font-size:14px;color:var(--mute)}.key i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:5px}
+a{color:var(--blue)}
 .pg{color:var(--mute);white-space:nowrap}
 """
 
@@ -127,7 +128,7 @@ def pages(p):
 def exits(plan):
     from analyze import exit_lines
     s, price = plan["facts"]["series"], plan["facts"]["price"]
-    b = ["<h2>Exit plan</h2><p class='mute'>For someone who already holds it. From daily bars.</p>"]
+    b = ["<h2 id='exit'>Exit plan</h2><p class='mute'>For someone who already holds it. From daily bars.</p>"]
     b += [f"<p>{escape(q)}</p>" for q in exit_lines(plan)]
     b.append("<h3>Stop levels</h3><div class='wide'><table><tr><th>Stop</th><th>Level</th><th>From here</th><th>Set by</th><th></th></tr>")
     b += [f"<tr><td>{name.capitalize()}</td><td>{num(level)}</td><td>{level / price - 1:.0%}</td><td>{escape(why.capitalize())}</td><td>{pages(pg)}</td></tr>"
@@ -140,7 +141,7 @@ def exits(plan):
 
 
 def page(results, notes, meta, plan=None):
-    from analyze import BARS, FILTER, band, holder_note, pattern_line, readings, stretch_note
+    from analyze import BARS, FILTER, band, holder_note, holding, pattern_line, readings, stretch_note
     e, name = escape, meta.get("name") or meta.get("symbol") or "Price file"
     last = results[0]["facts"]
     b = [f"<main><h1>{e(name)}</h1><p class='mute'>{e(meta.get('symbol', ''))} · {num(last['price'])} {e(meta.get('currency', ''))} "
@@ -152,8 +153,14 @@ def page(results, notes, meta, plan=None):
                  f"<td>{x['facts']['trend']['direction']}</td><td>{band(x['above'][0]) if x['above'] else 'none in view'}</td>"
                  f"<td>{band(x['below'][0]) if x['below'] else 'none in view'}</td></tr>")
     b.append("</table></div>")
+    b.append("<h2>If you hold this share</h2>")
     if plan:
-        b.append(f"<p>{e(holder_note(results, plan))}</p>")
+        b.append(f"<p>{e(holder_note(results, plan).removeprefix('For a holder: '))} <a href='#exit'>See the exit plan</a>.</p>")
+    b.append("<div class='wide'><table><tr><th>Horizon</th><th>Sell into strength</th><th>Protect the rest</th><th>Proved wrong by</th></tr>")
+    for x in results:
+        cells = "".join(f"<td>{e(text[:1].upper() + text[1:])}. {pages(pg)}</td>" for _, text, pg in holding(x))
+        b.append(f"<tr><td>{e(x['name'].capitalize())}<br><span class='mute'>{e(x['label'])}</span></td>{cells}</tr>")
+    b.append("</table></div><p class='mute'>These are the levels the book's rules give, not an instruction to sell. A stop may not fill near its level when price jumps.</p>")
     for x in results:
         f, s = x["facts"], x["facts"]["series"]
         b.append(f"<h2>{e(x['name'].capitalize())}: next {e(x['label'])}</h2><p class='mute'>To {x['until'][1]:%d %B %Y}. {BARS[x['interval']].capitalize()} bars. "
