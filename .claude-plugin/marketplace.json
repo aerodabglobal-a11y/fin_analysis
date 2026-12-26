@@ -10,6 +10,12 @@
       "source": "./plugins/asset-modeling",
       "description": "Value a company with a DCF and measure the risk and return of an asset from its price history",
       "category": "finance"
+    },
+    {
+      "name": "jmurphy-analyze",
+      "source": "./plugins/jmurphy-analyze",
+      "description": "Study a share, index or commodity chart by the rules in John J. Murphy's Technical Analysis of the Financial Markets, over the short, mid and long term",
+      "category": "finance"
     }
   ]
 }

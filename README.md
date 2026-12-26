@@ -7,6 +7,7 @@ Claude plugins for financial analysis and modeling of financial assets. This rep
 ```
 /plugin marketplace add aerodabglobal-a11y/fin_analysis
 /plugin install asset-modeling@fin-analysis
+/plugin install jmurphy-analyze@fin-analysis
 ```
 
 Needs Python 3.10 or later on PATH as `python`. No packages to install.
@@ -21,6 +22,20 @@ Needs Python 3.10 or later on PATH as `python`. No packages to install.
 | `/asset-modeling:asset-risk-return` | CAGR, volatility, Sharpe, drawdown, VaR and beta from a price CSV |
 
 Claude also picks these up from ordinary requests, such as "build a DCF for this company".
+
+**jmurphy-analyze**
+
+`/jmurphy-analyze reliance` studies a chart by the rules in John J. Murphy's *Technical Analysis of the Financial Markets* and gives the page behind each finding: trend, support and resistance, trendlines, patterns, gaps, targets and what would prove each view wrong. It also writes an HTML report with charts.
+
+| Horizon | Default | Bars |
+|---|---|---|
+| Short | 6-8 weeks | daily |
+| Mid | 6-8 months | weekly |
+| Long | 12-18 months | monthly |
+
+Add your own durations after the name, such as `/jmurphy-analyze gold short=3w` or `/jmurphy-analyze gold 3m`.
+
+Prices come from Yahoo Finance's public chart service, which is unofficial and meant for personal use, or from your own CSV. In Claude's cloud sessions, allow `query1.finance.yahoo.com` under Settings > Capabilities on claude.ai. Pattern finding is mechanical: it also finds patterns in random prices, so treat a pattern as a question to check, not an answer.
 
 ## Develop
 
